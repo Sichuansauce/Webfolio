@@ -7,5 +7,11 @@ await scan('public');
 const worker=await readFile('worker/index.js','utf8');
 await rm('dist',{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js','const ASSETS='+JSON.stringify(assets)+';\n'+worker);
-await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+// Sites supplies this manifest; standalone Cloudflare checkouts do not need it.
+try{
+ await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+}catch(error){
+ if(error.code!=='ENOENT')throw error;
+ console.log('No Sites hosting manifest; continuing with standalone Cloudflare build.');
+}
 console.log(`Built Worker with ${Object.keys(assets).length} local assets and the shared guestbook API.`);
