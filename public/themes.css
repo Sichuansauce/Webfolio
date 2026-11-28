@@ -1,0 +1,54 @@
+body{transition:background-color 360ms ease}
+.desk-clock{color:var(--clock,#fff);z-index:5}
+.color-picker{position:relative;width:32px;height:32px;flex:none;transition:width 450ms cubic-bezier(.16,1,.3,1)}
+.color-picker.is-open{width:212px}
+.color-trigger,.color-option{position:absolute;top:0;left:0;width:32px;height:32px;display:flex;align-items:center;justify-content:center}
+.color-trigger{z-index:10}
+.color-trigger img,.color-option img{position:absolute;display:block;pointer-events:none;opacity:0;transition:opacity 320ms cubic-bezier(.16,1,.3,1)}
+.color-trigger .icon-closed{opacity:1}
+.is-open .color-trigger .icon-closed,.is-closing .color-trigger .icon-closed{opacity:0}
+.is-open .color-trigger .icon-solid,.is-closing .color-trigger .icon-solid{opacity:1}
+.is-open .color-trigger.is-selected .icon-solid,.is-closing .color-trigger.is-selected .icon-solid{opacity:0}
+.is-open .color-trigger.is-selected .icon-selected{opacity:1}
+.is-open .color-option .icon-solid{opacity:1}
+.is-open .color-option[aria-pressed="true"] .icon-solid{opacity:0}
+.is-open .color-option[aria-pressed="true"] .icon-selected{opacity:1}
+.is-closing .color-option .icon-solid{opacity:1}
+.is-closing .color-option[aria-pressed="true"] .icon-solid{opacity:0}
+.is-closing .color-option[aria-pressed="true"] .icon-closed{opacity:1}
+.is-closing.green-selected .color-trigger .icon-closed{opacity:1}
+.color-options{position:absolute;inset:0;pointer-events:none}
+.color-option{z-index:1;opacity:0;visibility:hidden;transform:translateX(0) scale(1);pointer-events:none;
+ transition:transform 480ms cubic-bezier(.34,1.4,.64,1),opacity 180ms ease,visibility 0s 480ms;transition-delay:0s}
+.is-open .color-option{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(calc(var(--slot) * 36px)) scale(1);
+ transition:transform 480ms cubic-bezier(.34,1.4,.64,1),opacity 180ms ease,visibility 0s;transition-delay:calc((var(--slot) - 1) * 25ms)}
+.color-trigger:focus-visible,.color-option:focus-visible{outline:1px solid var(--clock);outline-offset:3px}
+.paper-underlay{position:fixed;left:max(52px,calc(50% - 428px));top:var(--paper-top);width:856px;height:calc(100dvh - var(--paper-top));pointer-events:none;z-index:0}
+.easter-egg{position:absolute;left:710.14px;top:9.13px;width:127.038px;height:123.723px;display:flex;align-items:center;justify-content:center}
+.easter-egg img{display:block;transform:rotate(-15deg);width:104.717px;height:100.028px}
+.paper{z-index:1}
+.paper-top,.paper{background-color:var(--paper)}
+.curl-front{background-color:var(--paper)}
+.rule{filter:var(--asset-filter,none)}
+:root[data-paper-tone=dark]{--asset-filter:invert(1)}
+:root[data-paper-tone=light]{--asset-filter:none}
+[data-paper-tone=dark] .pdf-link img{filter:invert(1)}
+[data-paper-tone=dark] .pdf-link:is(:hover,:focus-visible,:active) img{filter:brightness(0) invert(1)}
+.resume h2,.resume h3,.identity h1,.entry,.contact{color:var(--ink)}
+.construction-copy h2{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){body,.color-picker,.color-option{transition:none!important}}
+@media print{.paper-underlay{display:none}:root{--paper:#fff!important;--ink:#000!important;--muted:#777!important;--sub:#444!important}.rule{filter:none}}
+
+.color-picker.is-closing{width:32px}
+.is-closing .color-option{opacity:0;visibility:visible;transform:translateX(0) scale(1);pointer-events:none;transition:transform 420ms cubic-bezier(.4,0,.2,1),opacity 340ms cubic-bezier(.4,0,.2,1),visibility 0s;transition-delay:0s}
+.is-closing .color-option[aria-pressed="true"]{opacity:1}
+.color-trigger{transition:none}
+.is-closing .color-trigger{transition:opacity 340ms cubic-bezier(.4,0,.2,1)}
+.is-closing:not(.green-selected) .color-trigger{opacity:0}
+.is-closing .color-trigger,.is-closing .color-option[aria-pressed="true"]{background:transparent}
+
+/* At the handoff, replace the moving icon with the identical static one in
+   one paint. Never crossfade the hidden green trigger back into view. */
+.color-picker:not(.is-open):not(.is-closing) .color-trigger img{transition:none}
+.color-picker:not(.is-open):not(.is-closing) .color-options{visibility:hidden}
+.color-picker:not(.is-open):not(.is-closing) .color-option{visibility:hidden;transition:none}

@@ -1,0 +1,38 @@
+@font-face{font-family:"Neue Haas Display";src:url("assets/fonts/NeueHaasDisplay-Roman.otf") format("opentype");font-weight:400 500;font-style:normal;font-display:swap}
+@font-face{font-family:"Neue Haas Display";src:url("assets/fonts/NeueHaasDisplay-Medium.otf") format("opentype");font-weight:600 900;font-style:normal;font-display:swap}
+
+/* Keep an active label black; hover and keyboard focus provide the same cue. */
+nav button,.languages button,.pdf-link,.back,.contact a{position:relative}
+nav button::after,.languages button::after,.pdf-link>span::after,.back::after,.contact a::after,.work-row>span::after{
+ content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:currentColor;
+ transform:scaleX(0);transform-origin:left center;transition:transform 480ms cubic-bezier(.16,1,.3,1);
+ pointer-events:none;
+}
+.pdf-link>span,.work-row>span{position:relative;display:inline-block}
+nav button:hover,nav button:focus-visible,.languages button:hover,.languages button:focus-visible,
+.languages [aria-pressed="true"],nav [aria-current="page"],.pdf-link:hover,.pdf-link:focus-visible,.pdf-link:active{color:var(--ink)}
+nav button:is(:hover,:focus-visible,[aria-current="page"])::after,
+.languages button:is(:hover,:focus-visible,[aria-pressed="true"])::after,
+.pdf-link:is(:hover,:focus-visible,:active)>span::after,
+.back:is(:hover,:focus-visible)::after,.contact a:is(:hover,:focus-visible)::after,
+.work-row:is(:hover,:focus-visible)>span::after{transform:scaleX(1)}
+.pdf-link img{opacity:.75;transition:opacity 180ms ease,filter 180ms ease}
+.pdf-link:is(:hover,:focus-visible,:active) img{opacity:1;filter:brightness(0)}
+
+.paper{perspective:1600px;perspective-origin:50% 45%;cursor:grab;touch-action:none}
+.paper-top{transform:none!important;box-shadow:none!important;transform-style:flat;will-change:auto}
+.paper-body{cursor:grab}
+.paper a,.paper button{cursor:pointer}
+.paper-dragging{cursor:grabbing;user-select:none}
+.paper.curling{background:transparent;box-shadow:none}
+.paper.curling>.paper-top,.paper.curling>.paper-body{visibility:hidden}
+.paper-curl{perspective:1600px;perspective-origin:50% 45%;position:absolute;inset:0;pointer-events:none;transform-style:preserve-3d}
+.curl-slice{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--slice-shade,#fff);will-change:transform;transform-style:preserve-3d}
+.curl-front{position:absolute;inset:0;overflow:hidden;background:var(--paper);pointer-events:none}
+.curl-front>.paper-top,.curl-front>.paper-body{visibility:visible}
+.curl-front>.paper-body{scrollbar-width:none}
+.curl-slice::after{content:"";position:absolute;inset:0;background:black;opacity:var(--slice-light,0);pointer-events:none}
+.curl-slice.underside>.curl-front,.curl-slice.underside>.curl-front *{visibility:hidden}
+.curl-slice.underside::after{opacity:0}
+@media print{.paper-curl{display:none}.paper.curling>.paper-top,.paper.curling>.paper-body{visibility:visible}}
+@media(prefers-reduced-motion:reduce){nav button::after,.languages button::after,.pdf-link>span::after,.back::after,.contact a::after,.work-row>span::after{transition:none}}

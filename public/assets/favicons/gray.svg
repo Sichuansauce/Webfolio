@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="31.9978" height="31.9978" viewBox="0 0 31.9978 31.9978" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Repeat group 1">
+<g id="Repeat group 1_inner" data-figma-trr="r6p14-0f">
+<circle id="Ellipse 4" cx="15.9989" cy="8.99889" r="7.25789" fill="#d9d9d9"/>
+</g>
+<use xlink:href="#Repeat%20group%201_inner" transform="translate(21.8549 -5.856) rotate(60)"/>
+<use xlink:href="#Repeat%20group%201_inner" transform="translate(37.8538 10.1429) rotate(120)"/>
+<use xlink:href="#Repeat%20group%201_inner" transform="translate(31.9978 31.9978) rotate(-180)"/>
+<use xlink:href="#Repeat%20group%201_inner" transform="translate(10.1429 37.8538) rotate(-120)"/>
+<use xlink:href="#Repeat%20group%201_inner" transform="translate(-5.856 21.8549) rotate(-60)"/>
+</g>
+</svg>

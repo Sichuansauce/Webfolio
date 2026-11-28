@@ -1,0 +1,12 @@
+import {createServer} from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdirSync,readFileSync} from 'node:fs';
+import worker from '../dist/server/index.js';
+mkdirSync('.local',{recursive:true});
+const db=new DatabaseSync('.local/comments.sqlite');
+if(!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='comments'").get())db.exec(readFileSync('drizzle/0000_guestbook.sql','utf8'));
+db.exec(readFileSync('drizzle/0001_music.sql','utf8'));
+const wrap=(sql,values=[])=>({bind:(...v)=>wrap(sql,v),all:async()=>({results:db.prepare(sql).all(...values)}),run:async()=>db.prepare(sql).run(...values)});
+const env={MUSIC_INGEST_TOKEN:process.env.MUSIC_INGEST_TOKEN,DB:{prepare:sql=>wrap(sql),batch:async queries=>Promise.all(queries.map(q=>q.all()))}};
+const server=createServer(async(req,res)=>{try{let body='';for await(const chunk of req)body+=chunk;const request=new Request('http://127.0.0.1:4173'+req.url,{method:req.method,headers:req.headers,...(body?{body}: {})});const response=await worker.fetch(request,env);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));}catch{res.writeHead(500);res.end('Preview unavailable');}});
+server.listen(4173,'127.0.0.1',()=>console.log('Local: http://127.0.0.1:4173'));
