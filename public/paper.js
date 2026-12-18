@@ -1,13 +1,10 @@
-// A cylindrical bend, sliced along its diagonal axis. Each slice contains the
-// current DOM (including the body's scroll position), so typography stays sharp.
+// Project the diagonal cylindrical bend into two continuous SVG faces.
 (() => {
  const paper=document.querySelector('.paper');
  const body=paper.querySelector('.paper-body');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const count=56;
  const perspective=1600;
- const seamOverlap=1;
- let drag=null,mesh=null,slices=[],corner,normal,dimensions;
+ let drag=null,curl=null,corner,normal,dimensions;
  let amount=0,target=0,speed=0,frame=0,last=0;
  let requestedNormal=null;
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -22,72 +19,100 @@
   }
   return result;
  }
- function polygon(lo,hi){
-  let p=[[0,0],[dimensions.w,0],[dimensions.w,dimensions.h],[0,dimensions.h]];
-  if(Number.isFinite(lo))p=clip(p,lo,true);
-  if(Number.isFinite(hi)&&p.length)p=clip(p,hi,false);
-  return p.length>2?'polygon('+p.map(v=>v[0].toFixed(3)+'px '+v[1].toFixed(3)+'px').join(',')+')':'polygon(0 0,0 0,0 0)';
+ function region(lo,hi){
+  const {w,h}=dimensions;
+  let points=[[0,0],[w,0],[w,h],[0,h]];
+  if(Number.isFinite(lo))points=clip(points,lo,true);
+  if(Number.isFinite(hi)&&points.length)points=clip(points,hi,false);
+  return points;
+ }
+ function mask(points,offset=0){
+  if(points.length<3)return 'polygon(0 0, 0 0, 0 0)';
+  return 'polygon('+points.map(([x,y])=>x+'px '+(y-offset)+'px').join(',')+')';
  }
  function build(){
-  mesh=document.createElement('div');mesh.className='paper-curl';mesh.setAttribute('aria-hidden','true');mesh.inert=true;
-  const template=document.createElement('div');template.className='curl-front';
-  for(const child of [...paper.children])template.append(child.cloneNode(true));
-  for(const el of template.querySelectorAll('[id]')){if(el.id==='content')el.classList.add('snapshot-content');el.removeAttribute('id');}
-  // Append from the flat section to the tip so nearer strips paint last.
-  for(let i=0;i<=count;i++){
-   const slice=document.createElement('div');slice.className='curl-slice';slice.style.width=dimensions.w+'px';slice.style.height=dimensions.h+'px';
-   const front=template.cloneNode(true);slice.append(front);mesh.append(slice);slices.push(slice);
-  }
-  paper.append(mesh);
-  for(const el of mesh.querySelectorAll('.paper-body'))el.scrollTop=body.scrollTop;
+  curl=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  curl.classList.add('paper-curl');
+  curl.setAttribute('aria-hidden','true');
+  curl.innerHTML=`<defs>
+   <linearGradient id="curl-face-shade" gradientUnits="userSpaceOnUse">
+    <stop class="curl-face-light"/><stop class="curl-face-dark" offset="1"/>
+   </linearGradient>
+   <linearGradient id="curl-back-shade" gradientUnits="userSpaceOnUse">
+    <stop class="curl-back-light"/><stop class="curl-back-dark" offset="1"/>
+   </linearGradient>
+  </defs><path fill="url(#curl-face-shade)"/><path fill="url(#curl-back-shade)"/>`;
+  paper.append(curl);
   paper.classList.add('curling');
+ }
+ function curvedPath(points,project,span){
+  if(points.length<3)return '';
+  const perimeter=[];
+  points.forEach(([x,y],i)=>{
+   const [endX,endY]=points[(i+1)%points.length];
+   const acrossFold=Math.abs((endX-x)*normal.x+(endY-y)*normal.y);
+   const samples=Math.max(1,Math.ceil(acrossFold/span*32));
+   for(let j=0;j<samples;j++){
+    const t=j/samples;
+    perimeter.push(project(x+(endX-x)*t,y+(endY-y)*t).map(value=>value.toFixed(2)).join(' '));
+   }
+  });
+  return 'M'+perimeter.join('L')+'Z';
  }
  function draw(){
   const n=normal;
   corner.x=n.x<0?0:dimensions.w;
   const cornerDot=corner.x*n.x+corner.y*n.y;
-  paper.dataset.bendSide=n.x<-.1?'left':n.x>.1?'right':'center';
-  const span=amount;
-  // A little more than half a cylinder reveals the underside of the paper.
-  const maxAngle=2.55,radius=Math.max(span/maxAngle,.001),crease=cornerDot-span;
-  const step=span/count;
-  const overlap=Math.min(seamOverlap,step*.25);
+  const span=Math.max(.01,amount);
+  const maxAngle=2.55,radius=span/maxAngle,crease=cornerDot-span;
   const originX=dimensions.w*.5,originY=dimensions.h*.45;
-  const dark=document.documentElement.dataset.paperTone==='dark';
-  slices[0].style.clipPath=polygon(-Infinity,crease+overlap);
-  for(let i=1;i<=count;i++){
-   const lo=(i-1)*step,hi=i*step;
-   const startAngle=lo/radius,endAngle=hi/radius;
-   const theta=(startAngle+endAngle)/2;
-   // Use the chord between adjacent cylinder points. Neighbors share an edge.
-   const halfAngle=(endAngle-startAngle)/2;
-   const chord=halfAngle?Math.sin(halfAngle)/halfAngle:1;
-   const c=Math.cos(theta)*chord,s=Math.sin(theta)*chord;
-   const ax=corner.x+n.x*(lo-span),ay=corner.y+n.y*(lo-span);
-   const displacement=radius*Math.sin(startAngle)-lo,z=radius*(1-Math.cos(startAngle));
-   const xx=1+(c-1)*n.x*n.x,xy=(c-1)*n.x*n.y,yy=1+(c-1)*n.y*n.y;
-   const zx=s*n.x,zy=s*n.y;
-   const tx=ax+n.x*displacement-(xx*ax+xy*ay);
-   const ty=ay+n.y*displacement-(xy*ax+yy*ay);
-   const tz=z-zx*ax-zy*ay;
-   const el=slices[i];
-   el.style.clipPath=polygon(crease+lo-overlap,crease+hi+overlap);
-   // Project into the page plane ourselves so the compositor never depth-sorts
-   // overlapping clipped strips. Keep the same perspective and vanishing point.
-   const px=zx/perspective,py=zy/perspective,pz=tz/perspective;
-   el.style.transform=`matrix3d(${xx-originX*px},${xy-originY*px},0,${-px},${xy-originX*py},${yy-originY*py},0,${-py},0,0,1,0,${tx-originX*pz},${ty-originY*pz},0,${1-pz})`;
-   const cameraNormal=(originX-ax-n.x*displacement)*n.x+(originY-ay-n.y*displacement)*n.y;
-   const underside=c*(perspective-z)-s*cameraNormal<0;
-   el.classList.toggle('underside',underside);
-   const base=dark?40:247;
-   const shade=underside?Math.round(base-(dark?9:26)*Math.sin(theta)):Math.round((dark?30:255)-(dark?8:38)*Math.sin(theta));
-   el.style.setProperty('--slice-shade',`rgb(${shade},${shade},${shade})`);
-   el.style.setProperty('--slice-light',String(.13*Math.sin(theta)));
+  const creaseX=corner.x-n.x*span,creaseY=corner.y-n.y*span;
+  const cameraNormal=(originX-creaseX)*n.x+(originY-creaseY)*n.y;
+  function project(x,y){
+   const distance=clamp(x*n.x+y*n.y-crease,0,span);
+   const theta=distance/radius;
+   const z=radius*(1-Math.cos(theta));
+   const shift=radius*Math.sin(theta)-distance;
+   const scale=perspective/(perspective-z);
+   return [originX+(x+n.x*shift-originX)*scale,originY+(y+n.y*shift-originY)*scale];
   }
-  mesh.style.filter=`drop-shadow(${-normal.x*amount*.055}px ${12+amount*.035}px ${8+amount*.025}px rgba(0,0,0,${Math.min(.23,amount/1000)}))`;
+  // Find the point where the paper turns away from the camera.
+  let low=0,high=maxAngle;
+  for(let i=0;i<16;i++){
+   const theta=(low+high)/2;
+   const facing=(perspective-radius)*Math.cos(theta)+radius-cameraNormal*Math.sin(theta);
+   if(facing>0)low=theta;
+   else high=theta;
+  }
+  const flip=crease+radius*(low+high)/2;
+  const flat=region(-Infinity,crease+Math.min(1,span*.25));
+  paper.style.setProperty('--paper-flat',mask(flat));
+  body.style.clipPath=mask(flat,dimensions.bodyOffset);
+
+  const [front,back]=curl.querySelectorAll('path');
+  front.setAttribute('d',curvedPath(region(crease,flip),project,span));
+  back.setAttribute('d',curvedPath(region(flip,cornerDot),project,span));
+  const [frontShade,backShade]=curl.querySelectorAll('linearGradient');
+  const pointAt=distance=>project(creaseX+n.x*distance,creaseY+n.y*distance);
+  function shade(gradient,start,end){
+   const [x1,y1]=pointAt(start),[x2,y2]=pointAt(end);
+   gradient.setAttribute('x1',x1);
+   gradient.setAttribute('y1',y1);
+   gradient.setAttribute('x2',x2);
+   gradient.setAttribute('y2',y2);
+  }
+  shade(frontShade,0,flip-crease);
+  shade(backShade,flip-crease,span);
+  curl.style.setProperty('--curl-shadow',String(Math.min(.23,span/1000)));
  }
  function clean(){
-  mesh?.remove();mesh=null;slices=[];paper.classList.remove('curling','paper-dragging');amount=target=speed=0;frame=0;delete paper.dataset.bendSide;
+  curl?.remove();
+  curl=null;
+  paper.classList.remove('curling','paper-dragging');
+  paper.style.removeProperty('--paper-flat');
+  body.style.removeProperty('clip-path');
+  amount=target=speed=0;
+  frame=0;
  }
  function tick(now){
   const dt=Math.min((now-last)/16.667||1,2);last=now;
@@ -97,15 +122,15 @@
    normal.x+=(requestedNormal.x-normal.x)*.25*dt;normal.y+=(requestedNormal.y-normal.y)*.25*dt;
    const length=Math.hypot(normal.x,normal.y);normal.x/=length;normal.y/=length;
   }
-  if(!mesh)build();
+  if(!curl)build();
   draw();frame=requestAnimationFrame(tick);
  }
  function start(){if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}}
  paper.addEventListener('pointerdown',e=>{
   if(e.button!==0||reduced.matches||drag||e.target.closest('button,a,input,textarea,select,label,form'))return;
   const rect=paper.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
-  const continuing=!!mesh;
-  dimensions={w:rect.width,h:rect.height};
+  const continuing=!!curl;
+  dimensions={w:rect.width,h:rect.height,bodyOffset:body.offsetTop};
   // Pull from anywhere on the sheet; the nearest corner defines the curl.
   if(!continuing)corner={x:x<rect.width/2?0:rect.width,y:y<rect.height/2?0:rect.height};
   if(!continuing)normal={x:corner.x===0?-.76:.76,y:corner.y===0?-.65:.65};
@@ -139,6 +164,6 @@
   if(started)start();
  }
  for(const event of ['pointerup','pointercancel','lostpointercapture'])paper.addEventListener(event,release);
- window.addEventListener('blur',()=>{if(drag){drag=null;target=0;if(mesh)start();}});
- window.addEventListener('resize',()=>{if(!mesh)return;const rect=paper.getBoundingClientRect();if(Math.abs(rect.width-dimensions.w)<1&&Math.abs(rect.height-dimensions.h)<1)return;if(frame)cancelAnimationFrame(frame);drag=null;clean();});
+ window.addEventListener('blur',()=>{if(drag){drag=null;target=0;if(curl)start();}});
+ window.addEventListener('resize',()=>{if(!curl)return;const rect=paper.getBoundingClientRect();if(Math.abs(rect.width-dimensions.w)<1&&Math.abs(rect.height-dimensions.h)<1)return;if(frame)cancelAnimationFrame(frame);drag=null;clean();});
 })();
