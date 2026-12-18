@@ -5,6 +5,8 @@
  const body=paper.querySelector('.paper-body');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const count=56;
+ const perspective=1600;
+ const seamOverlap=1;
  let drag=null,mesh=null,slices=[],corner,normal,dimensions;
  let amount=0,target=0,speed=0,frame=0,last=0;
  let requestedNormal=null;
@@ -31,7 +33,7 @@
   const template=document.createElement('div');template.className='curl-front';
   for(const child of [...paper.children])template.append(child.cloneNode(true));
   for(const el of template.querySelectorAll('[id]')){if(el.id==='content')el.classList.add('snapshot-content');el.removeAttribute('id');}
-  // Include one flat section and a fine series of tangent planes for the curl.
+  // Append from the flat section to the tip so nearer strips paint last.
   for(let i=0;i<=count;i++){
    const slice=document.createElement('div');slice.className='curl-slice';slice.style.width=dimensions.w+'px';slice.style.height=dimensions.h+'px';
    const front=template.cloneNode(true);slice.append(front);mesh.append(slice);slices.push(slice);
@@ -48,24 +50,37 @@
   const span=amount;
   // A little more than half a cylinder reveals the underside of the paper.
   const maxAngle=2.55,radius=Math.max(span/maxAngle,.001),crease=cornerDot-span;
-  slices[0].style.clipPath=polygon(-Infinity,crease+.2);
+  const step=span/count;
+  const overlap=Math.min(seamOverlap,step*.25);
+  const originX=dimensions.w*.5,originY=dimensions.h*.45;
+  const dark=document.documentElement.dataset.paperTone==='dark';
+  slices[0].style.clipPath=polygon(-Infinity,crease+overlap);
   for(let i=1;i<=count;i++){
-   const lo=(i-1)*span/count,hi=i*span/count,mid=(lo+hi)/2;
-   const theta=mid/radius,c=Math.cos(theta),s=Math.sin(theta);
-   const ax=corner.x+n.x*(mid-span),ay=corner.y+n.y*(mid-span);
-   const displacement=radius*s-mid,z=radius*(1-c);
+   const lo=(i-1)*step,hi=i*step;
+   const startAngle=lo/radius,endAngle=hi/radius;
+   const theta=(startAngle+endAngle)/2;
+   // Use the chord between adjacent cylinder points. Neighbors share an edge.
+   const halfAngle=(endAngle-startAngle)/2;
+   const chord=halfAngle?Math.sin(halfAngle)/halfAngle:1;
+   const c=Math.cos(theta)*chord,s=Math.sin(theta)*chord;
+   const ax=corner.x+n.x*(lo-span),ay=corner.y+n.y*(lo-span);
+   const displacement=radius*Math.sin(startAngle)-lo,z=radius*(1-Math.cos(startAngle));
    const xx=1+(c-1)*n.x*n.x,xy=(c-1)*n.x*n.y,yy=1+(c-1)*n.y*n.y;
    const zx=s*n.x,zy=s*n.y;
    const tx=ax+n.x*displacement-(xx*ax+xy*ay);
    const ty=ay+n.y*displacement-(xy*ax+yy*ay);
    const tz=z-zx*ax-zy*ay;
    const el=slices[i];
-   el.style.clipPath=polygon(crease+lo-.35,crease+hi+.35);
-   el.style.transform=`matrix3d(${xx},${xy},${zx},0,${xy},${yy},${zy},0,${-s*n.x},${-s*n.y},${c},0,${tx},${ty},${tz},1)`;
-   el.classList.toggle('underside',theta>Math.PI/2);
-   const dark=document.documentElement.dataset.paperTone==='dark';
+   el.style.clipPath=polygon(crease+lo-overlap,crease+hi+overlap);
+   // Project into the page plane ourselves so the compositor never depth-sorts
+   // overlapping clipped strips. Keep the same perspective and vanishing point.
+   const px=zx/perspective,py=zy/perspective,pz=tz/perspective;
+   el.style.transform=`matrix3d(${xx-originX*px},${xy-originY*px},0,${-px},${xy-originX*py},${yy-originY*py},0,${-py},0,0,1,0,${tx-originX*pz},${ty-originY*pz},0,${1-pz})`;
+   const cameraNormal=(originX-ax-n.x*displacement)*n.x+(originY-ay-n.y*displacement)*n.y;
+   const underside=c*(perspective-z)-s*cameraNormal<0;
+   el.classList.toggle('underside',underside);
    const base=dark?40:247;
-   const shade=theta>Math.PI/2?Math.round(base-(dark?9:26)*Math.sin(theta)):Math.round((dark?30:255)-(dark?8:38)*Math.sin(theta));
+   const shade=underside?Math.round(base-(dark?9:26)*Math.sin(theta)):Math.round((dark?30:255)-(dark?8:38)*Math.sin(theta));
    el.style.setProperty('--slice-shade',`rgb(${shade},${shade},${shade})`);
    el.style.setProperty('--slice-light',String(.13*Math.sin(theta)));
   }
@@ -82,6 +97,7 @@
    normal.x+=(requestedNormal.x-normal.x)*.25*dt;normal.y+=(requestedNormal.y-normal.y)*.25*dt;
    const length=Math.hypot(normal.x,normal.y);normal.x/=length;normal.y/=length;
   }
+  if(!mesh)build();
   draw();frame=requestAnimationFrame(tick);
  }
  function start(){if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}}
@@ -102,7 +118,7 @@
   if(!drag||drag.id!==e.pointerId)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y,distance=Math.hypot(dx,dy);
   if(!drag.started&&distance<5)return;
-  if(!drag.started){drag.started=true;if(!mesh)build();paper.classList.add('paper-dragging');window.getSelection()?.removeAllRanges();}
+  if(!drag.started){drag.started=true;paper.classList.add('paper-dragging');window.getSelection()?.removeAllRanges();}
   // The fold axis follows the held pointer across the sheet. At the center
   // it becomes vertical, then passes smoothly to the other side.
   const x=clamp((e.clientX-drag.left)/dimensions.w,0,1);
@@ -110,13 +126,12 @@
   requestedNormal={x:horizontal,y:corner.y===0?-.65:.65};
   const length=Math.hypot(requestedNormal.x,requestedNormal.y);
   requestedNormal.x/=length;requestedNormal.y/=length;
-  normal={...requestedNormal};
   // Even an outward pull lifts the sheet, with a bounded, rubbery resistance.
-  const inward=-(dx*normal.x+dy*normal.y);
+  const inward=-(dx*requestedNormal.x+dy*requestedNormal.y);
   const pull=Math.max(inward,distance*.6);
   const limit=Math.min(520,Math.hypot(dimensions.w,dimensions.h)*.56);
   target=limit*(1-Math.exp(-pull*1.55/limit));
-  amount+=(target-amount)*.65;draw();start();
+  start();
  });
  function release(e){
   if(!drag||drag.id!==e.pointerId)return;

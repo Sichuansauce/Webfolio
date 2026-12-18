@@ -26,8 +26,8 @@ nav button:is(:hover,:focus-visible,[aria-current="page"])::after,
 .paper-dragging{cursor:grabbing;user-select:none}
 .paper.curling{background:transparent;box-shadow:none}
 .paper.curling>.paper-top,.paper.curling>.paper-body{visibility:hidden}
-.paper-curl{perspective:1600px;perspective-origin:50% 45%;position:absolute;inset:0;pointer-events:none;transform-style:preserve-3d}
-.curl-slice{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--slice-shade,#fff);will-change:transform;transform-style:preserve-3d}
+.paper-curl{position:absolute;inset:0;pointer-events:none}
+.curl-slice{position:absolute;left:0;top:0;transform-origin:0 0;background:var(--slice-shade,#fff)}
 .curl-front{position:absolute;inset:0;overflow:hidden;background:var(--paper);pointer-events:none}
 .curl-front>.paper-top,.curl-front>.paper-body{visibility:visible}
 .curl-front>.paper-body{scrollbar-width:none}
