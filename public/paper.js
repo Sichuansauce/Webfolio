@@ -4,7 +4,7 @@
  const body=paper.querySelector('.paper-body');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const perspective=1600;
- let drag=null,curl=null,corner,normal,dimensions;
+ let drag=null,curl=null,ink=null,corner,normal,dimensions;
  let amount=0,target=0,speed=0,frame=0,last=0;
  let requestedNormal=null;
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -42,8 +42,70 @@
     <stop class="curl-back-light"/><stop class="curl-back-dark" offset="1"/>
    </linearGradient>
   </defs><path fill="url(#curl-face-shade)"/><path fill="url(#curl-back-shade)"/>`;
+  const texture=window.capturePaperInk?.(paper,dimensions.w,dimensions.h);
+  if(texture){
+   const canvas=document.createElement('canvas');
+   const margin=64;
+   const width=dimensions.w+margin*2,height=dimensions.h+margin*2;
+   const density=texture.width/dimensions.w;
+   canvas.className='paper-curl-ink';
+   canvas.setAttribute('aria-hidden','true');
+   canvas.style.cssText=`left:-${margin}px;top:-${margin}px;width:${width}px;height:${height}px`;
+   canvas.width=Math.ceil(width*density);
+   canvas.height=Math.ceil(height*density);
+   const ctx=canvas.getContext('2d');
+   if(ctx){ink={canvas,texture,ctx,margin,density};paper.append(canvas);}
+  }
   paper.append(curl);
   paper.classList.add('curling');
+ }
+ function drawInk(project,crease,flip,frontPath,backPath){
+  if(!ink||!frontPath)return;
+  const {canvas,texture,ctx,margin,density}=ink;
+  const {w,h}=dimensions;
+  const n=normal;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(density,0,0,density,margin*density,margin*density);
+  ctx.save();
+  ctx.clip(new Path2D(frontPath));
+  const points=[0,-n.y*w,n.x*h,-n.y*w+n.x*h];
+  const t0=Math.min(...points),t1=Math.max(...points);
+  const source=(d,t)=>[n.x*d-n.y*t,n.y*d+n.x*t];
+
+  // Draw into one canvas. Each triangle maps a portion of the captured print.
+  function triangle(a,b,c){
+   const [x,y]=a,[bx,by]=b,[cx,cy]=c;
+   const [u,v]=project(x,y),[bu,bv]=project(bx,by),[cu,cv]=project(cx,cy);
+   const dx=bx-x,dy=by-y,ex=cx-x,ey=cy-y;
+   const det=dx*ey-dy*ex;
+   if(Math.abs(det)<.0001)return;
+   const m11=((bu-u)*ey-(cu-u)*dy)/det;
+   const m12=((bv-v)*ey-(cv-v)*dy)/det;
+   const m21=((cu-u)*dx-(bu-u)*ex)/det;
+   const m22=((cv-v)*dx-(bv-v)*ex)/det;
+   ctx.save();
+   ctx.beginPath();
+   ctx.moveTo(u,v);ctx.lineTo(bu,bv);ctx.lineTo(cu,cv);ctx.closePath();
+   ctx.clip();
+   ctx.transform(m11,m12,m21,m22,u-m11*x-m21*y,v-m12*x-m22*y);
+   ctx.drawImage(texture,0,0,w,h);
+   ctx.restore();
+  }
+  const segments=16;
+  for(let i=0;i<segments;i++){
+   const start=crease+(flip-crease)*i/segments;
+   const end=crease+(flip-crease)*(i+1)/segments;
+   const a=source(start,t0),b=source(end,t0),c=source(end,t1),d=source(start,t1);
+   triangle(a,b,c);
+   triangle(a,c,d);
+  }
+  ctx.restore();
+  if(backPath){
+   ctx.globalCompositeOperation='destination-out';
+   ctx.fill(new Path2D(backPath));
+   ctx.globalCompositeOperation='source-over';
+  }
  }
  function curvedPath(points,project,span){
   if(points.length<3)return '';
@@ -90,8 +152,11 @@
   body.style.clipPath=mask(flat,dimensions.bodyOffset);
 
   const [front,back]=curl.querySelectorAll('path');
-  front.setAttribute('d',curvedPath(region(crease,flip),project,span));
-  back.setAttribute('d',curvedPath(region(flip,cornerDot),project,span));
+  const frontPath=curvedPath(region(crease,flip),project,span);
+  const backPath=curvedPath(region(flip,cornerDot),project,span);
+  front.setAttribute('d',frontPath);
+  back.setAttribute('d',backPath);
+  drawInk(project,crease,flip,frontPath,backPath);
   const [frontShade,backShade]=curl.querySelectorAll('linearGradient');
   const pointAt=distance=>project(creaseX+n.x*distance,creaseY+n.y*distance);
   function shade(gradient,start,end){
@@ -107,7 +172,9 @@
  }
  function clean(){
   curl?.remove();
+  ink?.canvas.remove();
   curl=null;
+  ink=null;
   paper.classList.remove('curling','paper-dragging');
   paper.style.removeProperty('--paper-flat');
   body.style.removeProperty('clip-path');
@@ -141,6 +208,7 @@
  });
  paper.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return;
+  if(e.pointerType==='mouse'&&(e.buttons&1)===0){release(e);return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y,distance=Math.hypot(dx,dy);
   if(!drag.started&&distance<5)return;
   if(!drag.started){drag.started=true;paper.classList.add('paper-dragging');window.getSelection()?.removeAllRanges();}
@@ -154,7 +222,7 @@
   // Even an outward pull lifts the sheet, with a bounded, rubbery resistance.
   const inward=-(dx*requestedNormal.x+dy*requestedNormal.y);
   const pull=Math.max(inward,distance*.6);
-  const limit=Math.min(520,Math.hypot(dimensions.w,dimensions.h)*.56);
+  const limit=Math.min(360,dimensions.w*.42,dimensions.h*.60);
   target=limit*(1-Math.exp(-pull*1.55/limit));
   start();
  });
@@ -163,7 +231,11 @@
   const started=drag.started;drag=null;target=0;paper.classList.remove('paper-dragging');
   if(started)start();
  }
- for(const event of ['pointerup','pointercancel','lostpointercapture'])paper.addEventListener(event,release);
- window.addEventListener('blur',()=>{if(drag){drag=null;target=0;if(curl)start();}});
+ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,release,true);
+ paper.addEventListener('lostpointercapture',release);
+ function cancelDrag(){if(drag)release({pointerId:drag.id});}
+ window.addEventListener('blur',cancelDrag);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelDrag();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
  window.addEventListener('resize',()=>{if(!curl)return;const rect=paper.getBoundingClientRect();if(Math.abs(rect.width-dimensions.w)<1&&Math.abs(rect.height-dimensions.h)<1)return;if(frame)cancelAnimationFrame(frame);drag=null;clean();});
 })();

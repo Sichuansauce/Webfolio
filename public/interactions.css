@@ -28,9 +28,10 @@ nav button:is(:hover,:focus-visible,[aria-current="page"])::after,
 .paper.curling::before{content:"";position:absolute;inset:0;background:var(--paper);clip-path:var(--paper-flat);pointer-events:none}
 .paper.curling>.paper-top{clip-path:var(--paper-flat)}
 .paper-curl{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:4;filter:drop-shadow(0 14px 16px rgb(0 0 0 / var(--curl-shadow,0)))}
+.paper-curl-ink{position:absolute;display:block;pointer-events:none;z-index:5}
 .curl-face-light{stop-color:var(--paper)}
 .curl-face-dark{stop-color:color-mix(in srgb,var(--paper) 86%,black)}
 .curl-back-light{stop-color:color-mix(in srgb,var(--paper) 83%,#aaa)}
 .curl-back-dark{stop-color:color-mix(in srgb,var(--paper) 75%,#777)}
-@media print{.paper-curl,.paper.curling::before{display:none}.paper.curling>.paper-body{clip-path:none!important}}
+@media print{.paper-curl,.paper-curl-ink,.paper.curling::before{display:none}.paper.curling>.paper-body{clip-path:none!important}}
 @media(prefers-reduced-motion:reduce){nav button::after,.languages button::after,.pdf-link>span::after,.back::after,.contact a::after,.work-row>span::after{transition:none}}
