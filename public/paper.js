@@ -4,7 +4,7 @@
  const body=paper.querySelector('.paper-body');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const perspective=1600;
- let drag=null,curl=null,ink=null,corner,normal,dimensions;
+ let drag=null,curl=null,lighting=null,ink=null,corner,normal,dimensions;
  let amount=0,target=0,speed=0,frame=0,last=0;
  let requestedNormal=null;
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -31,15 +31,24 @@
   return 'polygon('+points.map(([x,y])=>x+'px '+(y-offset)+'px').join(',')+')';
  }
  function build(){
-  curl=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const svgNS='http://www.w3.org/2000/svg';
+  curl=document.createElementNS(svgNS,'svg');
   curl.classList.add('paper-curl');
   curl.setAttribute('aria-hidden','true');
   curl.innerHTML=`<defs>
+   <linearGradient id="curl-cast-shade" gradientUnits="userSpaceOnUse">
+    <stop class="curl-cast-near"/><stop class="curl-cast-middle" offset=".42"/><stop stop-opacity="0" offset="1"/>
+   </linearGradient>
+  </defs><path fill="url(#curl-cast-shade)"/><path class="curl-paper-fill"/>`;
+  lighting=document.createElementNS(svgNS,'svg');
+  lighting.classList.add('paper-curl','paper-curl-lighting');
+  lighting.setAttribute('aria-hidden','true');
+  lighting.innerHTML=`<defs>
    <linearGradient id="curl-face-shade" gradientUnits="userSpaceOnUse">
-    <stop class="curl-face-light"/><stop class="curl-face-dark" offset="1"/>
+    <stop class="curl-cast-near"/><stop class="curl-face-middle" offset=".55"/><stop class="curl-face-rim" offset="1"/>
    </linearGradient>
    <linearGradient id="curl-back-shade" gradientUnits="userSpaceOnUse">
-    <stop class="curl-back-light"/><stop class="curl-back-dark" offset="1"/>
+    <stop class="curl-back-rim"/><stop class="curl-back-middle" offset=".54"/><stop class="curl-back-tip" offset="1"/>
    </linearGradient>
   </defs><path fill="url(#curl-face-shade)"/><path fill="url(#curl-back-shade)"/>`;
   const texture=window.capturePaperInk?.(paper,dimensions.w,dimensions.h);
@@ -56,16 +65,17 @@
    const ctx=canvas.getContext('2d');
    if(ctx){ink={canvas,texture,ctx,margin,density};paper.append(canvas);}
   }
-  paper.append(curl);
+  paper.append(curl,lighting);
   paper.classList.add('curling');
  }
- function drawInk(project,crease,flip,frontPath,backPath){
-  if(!ink||!frontPath)return;
+ function drawInk(project,crease,flip,frontPath){
+  if(!ink)return;
   const {canvas,texture,ctx,margin,density}=ink;
   const {w,h}=dimensions;
   const n=normal;
   ctx.setTransform(1,0,0,1,0,0);
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!frontPath)return;
   ctx.setTransform(density,0,0,density,margin*density,margin*density);
   ctx.save();
   ctx.clip(new Path2D(frontPath));
@@ -101,11 +111,6 @@
    triangle(a,c,d);
   }
   ctx.restore();
-  if(backPath){
-   ctx.globalCompositeOperation='destination-out';
-   ctx.fill(new Path2D(backPath));
-   ctx.globalCompositeOperation='source-over';
-  }
  }
  function curvedPath(points,project,span){
   if(points.length<3)return '';
@@ -151,32 +156,45 @@
   paper.style.setProperty('--paper-flat',mask(flat));
   body.style.clipPath=mask(flat,dimensions.bodyOffset);
 
-  const [front,back]=curl.querySelectorAll('path');
+  const [cast,front]=curl.querySelectorAll('path');
+  const [faceShadePath,back]=lighting.querySelectorAll('path');
   const frontPath=curvedPath(region(crease,flip),project,span);
-  const backPath=curvedPath(region(flip,cornerDot),project,span);
+  const shadowWidth=Math.min(56,14+span*.14);
+  cast.setAttribute('d',curvedPath(region(crease-shadowWidth,crease), (x,y)=>[x,y],span));
   front.setAttribute('d',frontPath);
-  back.setAttribute('d',backPath);
-  drawInk(project,crease,flip,frontPath,backPath);
-  const [frontShade,backShade]=curl.querySelectorAll('linearGradient');
-  const pointAt=distance=>project(creaseX+n.x*distance,creaseY+n.y*distance);
+  faceShadePath.setAttribute('d',frontPath);
+  back.setAttribute('d',curvedPath(region(flip,cornerDot),project,span));
+  drawInk(project,crease,flip,frontPath);
+
+  // Use the fold normal for every ramp. Its value is constant along the crease.
+  const [frontShade,backShade]=lighting.querySelectorAll('linearGradient');
+  const castShade=curl.querySelector('linearGradient');
+  const projectedDistance=distance=>{
+   const [x,y]=project(creaseX+n.x*distance,creaseY+n.y*distance);
+   return x*n.x+y*n.y;
+  };
   function shade(gradient,start,end){
-   const [x1,y1]=pointAt(start),[x2,y2]=pointAt(end);
-   gradient.setAttribute('x1',x1);
-   gradient.setAttribute('y1',y1);
-   gradient.setAttribute('x2',x2);
-   gradient.setAttribute('y2',y2);
+   gradient.setAttribute('x1',n.x*start);
+   gradient.setAttribute('y1',n.y*start);
+   gradient.setAttribute('x2',n.x*end);
+   gradient.setAttribute('y2',n.y*end);
   }
-  shade(frontShade,0,flip-crease);
-  shade(backShade,flip-crease,span);
-  curl.style.setProperty('--curl-shadow',String(Math.min(.23,span/1000)));
+  const rim=projectedDistance(flip-crease);
+  shade(castShade,crease,crease-shadowWidth);
+  shade(frontShade,crease,rim);
+  shade(backShade,rim,projectedDistance(span));
+  paper.style.setProperty('--curl-light',String(Math.min(1,span/130)));
  }
  function clean(){
   curl?.remove();
+  lighting?.remove();
   ink?.canvas.remove();
   curl=null;
+  lighting=null;
   ink=null;
   paper.classList.remove('curling','paper-dragging');
   paper.style.removeProperty('--paper-flat');
+  paper.style.removeProperty('--curl-light');
   body.style.removeProperty('clip-path');
   amount=target=speed=0;
   frame=0;
